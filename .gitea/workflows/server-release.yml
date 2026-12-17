@@ -1,0 +1,46 @@
+name: Server release
+
+# `make release` pushes the tag server-vX.Y.Z; this builds that version, publishes
+# registry.isilva.dev/riffle-server:X.Y.Z (and latest) and deploys it to Unraid.
+on:
+  push:
+    tags: ["server-v*"]
+
+defaults:
+  run:
+    working-directory: server
+
+jobs:
+  build-deploy:
+    runs-on: ubuntu-latest
+    env:
+      IMAGE: ${{ vars.REGISTRY }}/riffle-server
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Version
+        run: |
+          VERSION="${GITHUB_REF_NAME#server-v}"
+          [ "$VERSION" = "$(cat VERSION)" ] || { echo "tag $GITHUB_REF_NAME != server/VERSION $(cat VERSION)"; exit 1; }
+          echo "VERSION=$VERSION" >> "$GITHUB_ENV"
+
+      - name: Registry login
+        run: echo "${{ secrets.REGISTRY_PASSWORD }}" | docker login "${{ vars.REGISTRY }}" -u "${{ secrets.REGISTRY_USERNAME }}" --password-stdin
+
+      # The job uses the Unraid host's Docker, so the layer cache carries over between builds.
+      - name: Build and push
+        run: |
+          docker build --build-arg VERSION="$VERSION" --build-arg COMMIT="${GITHUB_SHA::7}" \
+            -t "$IMAGE:$VERSION" -t "$IMAGE:latest" .
+          docker push "$IMAGE:$VERSION"
+          docker push "$IMAGE:latest"
+
+      # Restricted key: on Unraid it only runs /boot/config/deploy/deploy.sh "<project> <tag>".
+      # The compose file goes in on stdin; the project's .env (token, paths) stays. If the
+      # container doesn't stay up, the script restores the previous compose and tag.
+      - name: Deploy to Unraid
+        run: |
+          install -d -m 700 ~/.ssh
+          echo "${{ secrets.DEPLOY_SSH_KEY }}" > ~/.ssh/id_ed25519 && chmod 600 ~/.ssh/id_ed25519
+          echo "${{ secrets.DEPLOY_KNOWN_HOSTS }}" > ~/.ssh/known_hosts
+          ssh root@${{ vars.DEPLOY_HOST }} "riffle $VERSION" < docker-compose.unraid.yml
