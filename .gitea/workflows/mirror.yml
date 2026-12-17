@@ -1,0 +1,22 @@
+name: Mirror to GitHub
+
+# Gitea (igor/riffle) is the source of truth; github.com/jsilvaigor/riffle is a read-only
+# mirror. Every push, new branch/tag and deletion is copied there with a write deploy key
+# that only reaches that repository (secret MIRROR_SSH_KEY, variable MIRROR_KNOWN_HOSTS).
+on: [push, create, delete]
+
+jobs:
+  github:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Push branches and tags to GitHub
+        run: |
+          install -d -m 700 ~/.ssh
+          echo "${{ secrets.MIRROR_SSH_KEY }}" > ~/.ssh/id_ed25519 && chmod 600 ~/.ssh/id_ed25519
+          echo "${{ vars.MIRROR_KNOWN_HOSTS }}" > ~/.ssh/known_hosts
+          SRC="${{ github.server_url }}/${{ github.repository }}.git"
+          git clone --quiet --bare "${SRC/:\/\//://oauth2:${{ github.token }}@}" repo.git
+          cd repo.git
+          # Only branches and tags: refs/pull/* are Gitea's own and GitHub refuses them.
+          git push --prune ssh://git@github.com/jsilvaigor/riffle.git \
+            '+refs/heads/*:refs/heads/*' '+refs/tags/*:refs/tags/*'

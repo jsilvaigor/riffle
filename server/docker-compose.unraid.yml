@@ -1,0 +1,26 @@
+# Production on Unraid: Compose Manager project "riffle"
+# (/boot/config/plugins/compose.manager/projects/riffle). `make deploy` sends this file to
+# the server's deploy script, which keeps the project's .env (paths, token, TAG) and its
+# docker-compose.override.yml (Docker tab icon and WebUI link), sets TAG=<version>, starts
+# the container and rolls back if it doesn't stay up. Needs the Nvidia Driver plugin.
+services:
+  riffle:
+    image: ${REGISTRY:-registry.isilva.dev}/riffle-server:${TAG:?set TAG in .env}
+    container_name: riffle-server
+    runtime: nvidia
+    devices:
+      - /dev/dri
+    # Off the cores Unraid keeps for itself (0 and 1).
+    cpuset: "${CPUSET:-2-5}"
+    ports:
+      - "${PORT:-8770}:8770"
+    environment:
+      TZ: America/Sao_Paulo
+      NVIDIA_VISIBLE_DEVICES: all
+      RIFFLE_MEDIA: ${RIFFLE_MEDIA:?set RIFFLE_MEDIA in .env}
+      RIFFLE_TOKEN: ${RIFFLE_TOKEN:?set RIFFLE_TOKEN in .env}
+      RIFFLE_ALLOW_DELETE: ${RIFFLE_ALLOW_DELETE:-false}
+    volumes:
+      - ${VIDEOS_DIR:?set VIDEOS_DIR in .env}:/media/videos
+      - ${DATA_DIR:-/mnt/user/appdata/riffle}:/data
+    restart: unless-stopped

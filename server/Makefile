@@ -1,9 +1,11 @@
-.PHONY: help check test media dev build run stop restart logs shell diag backup release
+.PHONY: help check test media dev build run stop restart logs shell diag backup release deploy
 
 VERSION ?= $(shell cat VERSION 2>/dev/null || echo "0.1.0")
 IMAGE_NAME ?= registry.isilva.dev/riffle-server
 # Server releases get their own tag namespace; the iOS app's tags stay untouched.
 TAG_PREFIX := server-v
+# `make deploy` target: root on Unraid (the Compose Manager project is "riffle").
+DEPLOY_HOST ?= root@192.168.100.13
 # patch, minor or major: `make release BUMP=minor`
 BUMP ?= patch
 # Where `make diag` points: `make diag URL=http://192.168.100.13:8770`. The token comes
@@ -111,14 +113,10 @@ release: ## release a new version: make release [BUMP=minor]
 	git add VERSION && \
 	git commit -q -m "chore(server): release $$NEW_VERSION" && \
 	git tag -a "$$TAG" -m "Riffle Server $$NEW_VERSION" && \
-	echo "==> Building docker image..." && \
-	docker build --platform linux/amd64 \
-		--build-arg VERSION=$$NEW_VERSION --build-arg COMMIT=$$(git rev-parse --short HEAD) \
-		-t $(IMAGE_NAME):$$NEW_VERSION -t $(IMAGE_NAME):latest . || { \
-		echo "Error: build failed. Undo with: git tag -d $$TAG && git reset --hard HEAD~1"; \
-		exit 1; } ; \
-	echo "==> Pushing commit, tag and image..." && \
+	echo "==> Pushing commit and tag (Gitea Actions builds and deploys)..." && \
 	git push -q origin HEAD "$$TAG" && \
-	docker push -q $(IMAGE_NAME):$$NEW_VERSION && \
-	docker push -q $(IMAGE_NAME):latest && \
-	echo "==> Released $$NEW_VERSION: $(IMAGE_NAME):$$NEW_VERSION"
+	echo "==> Released $$NEW_VERSION: workflow 'Server release' builds $(IMAGE_NAME):$$NEW_VERSION and deploys it"
+
+deploy: ## manual redeploy of VERSION (normally done by CI): make deploy [VERSION=x.y.z]
+	@echo "==> Deploying riffle-server $(VERSION) to $(DEPLOY_HOST)"
+	ssh $(DEPLOY_HOST) 'SSH_ORIGINAL_COMMAND="riffle $(VERSION)" bash /boot/config/deploy/deploy.sh' < docker-compose.unraid.yml

@@ -42,7 +42,21 @@ The image is published to `registry.isilva.dev` by `make release`. Log in once f
 Unraid terminal with `docker login registry.isilva.dev`, and make sure the **Nvidia
 Driver** plugin is installed (needed for `--runtime=nvidia`).
 
+### With Compose Manager (current)
+
+The server runs as the Compose Manager project `riffle` from
+[`docker-compose.unraid.yml`](docker-compose.unraid.yml). The project's `.env` on Unraid holds
+the local values (`TAG`, `RIFFLE_TOKEN`, `RIFFLE_MEDIA`, `VIDEOS_DIR`, `DATA_DIR`,
+`RIFFLE_ALLOW_DELETE`), and its `docker-compose.override.yml` holds the Docker tab icon and the
+WebUI link (`/admin/`). Deploys are automatic: `make release` pushes a `server-vX.Y.Z` tag,
+and the Gitea workflow `server-release.yml` builds the image and sends this compose file to
+`/boot/config/deploy/deploy.sh`, which sets `TAG` to the version, pulls, starts the container
+and rolls back to the previous compose and tag if it doesn't stay up. `make deploy
+VERSION=0.9.0` does the same by hand, for example to go back to an older release.
+
 ### With the template
+
+The template below is how the server was installed before the move to Compose Manager.
 
 [`unraid/riffle-server.xml`](unraid/riffle-server.xml) is an Unraid Docker template with
 every setting below as a form field.
@@ -326,8 +340,8 @@ make diag          # call /api/diagnostics on localhost (URL= and TOKEN= to poin
 ### Releasing
 
 `make release` (or `make release BUMP=minor|major`) needs a clean `main` that matches
-`origin/main`. It runs the tests, bumps `VERSION`, commits and tags `server-vX.Y.Z`,
-builds a `linux/amd64` image with the version and commit baked in (shown by `/api/health`),
-and only after a successful build pushes the commit, the tag, and
-`registry.isilva.dev/riffle-server:X.Y.Z` and `:latest`. Override the registry with
-`IMAGE_NAME=...`.
+`origin/main`. It runs the tests, bumps `VERSION`, commits, tags `server-vX.Y.Z` and pushes
+both to Gitea. The `server-release.yml` workflow then builds the `linux/amd64` image with the
+version and commit baked in (shown by `/api/health`), pushes
+`registry.isilva.dev/riffle-server:X.Y.Z` and `:latest`, and deploys it (see "With Compose
+Manager"). Follow it in Gitea's Actions tab.

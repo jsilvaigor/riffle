@@ -19,6 +19,13 @@ performance is the top priority.** Read `docs/architecture.md` for decisions and
 
 ## Git workflow
 
+The repository lives on the homelab Gitea (`origin` =
+`ssh://git@192.168.100.13:2222/igor/riffle.git`); open PRs there with `tea pr create`.
+`github.com/jsilvaigor/riffle` is a read-only mirror kept by `.gitea/workflows/mirror.yml`:
+never push to it directly, the next mirror run overwrites it. CI (Gitea Actions):
+`server.yml` tests `server/` on PRs and on `main`; `server-release.yml` builds and deploys
+each `server-v*` tag.
+
 Several agent sessions work in this repo at once, and the main checkout
 (`~/Projects/riffle`) is the owner's. One session once committed another's untracked work
 with `git add -A`, then a branch switch removed those files from disk. To avoid that:
@@ -50,7 +57,8 @@ with `git add -A`, then a branch switch removed those files from disk. To avoid 
   together; `admin/icons.svg` holds outlined stand-ins for the SF Symbols in
   `design/README.md`, used through the `icon` template helper.
 - All config via `RIFFLE_*` env vars (`server/config.go`); document new ones in `server/README.md`
-  and add them to the Unraid template (`server/unraid/riffle-server.xml`).
+  and add them to `server/docker-compose.unraid.yml` (production, Compose Manager) and the Unraid
+  template (`server/unraid/riffle-server.xml`).
 - Never transcode on the default path. Streaming must stay `http.ServeContent` on the
   original file so Range requests and sendfile keep working (the logging middleware's
   `statusRecorder` implements `ReadFrom` for this reason).
