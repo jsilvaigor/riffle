@@ -4,16 +4,18 @@ import SwiftUI
 struct LibraryView: View {
     @Environment(AppModel.self) private var model
     @State private var playing: PlaybackRequest?
+    @State private var path = NavigationPath()
     @State private var debugAutoplayed = false
 
     var body: some View {
-        NavigationStack {
+        NavigationStack(path: $path) {
             content
                 .navigationTitle("Library")
                 .riffleScreen()
                 .refreshable { await model.refresh() }
                 .libraryDestinations(playing: $playing)
         }
+        .videoActions(playing: $playing, path: $path)
         .playerCover($playing)
         #if DEBUG
         // `defaults write dev.isilva.riffle debug.autoplay <item id>` opens it at launch.
@@ -96,12 +98,12 @@ struct ContinueWatchingShelf: View {
         ScrollView(.horizontal, showsIndicators: false) {
             LazyHStack(alignment: .top, spacing: sizeClass == .regular ? Riffle.Spacing.s4 : Riffle.Spacing.s2 + 4) {
                 ForEach(items) { item in
-                    NavigationLink(value: item) {
+                    // Finishing one of these comes back here instead of suggesting another.
+                    VideoButton(item: item, whenFinished: .close) {
                         VideoCardView(item: item, meta: remaining(item), progress: model.progress[item.id])
                             .frame(width: sizeClass == .regular ? 300 : 240)
                     }
                     .buttonStyle(.plain)
-                    .watchedMenu(item.id)
                 }
             }
             .padding(.horizontal, Riffle.Spacing.s4)
@@ -125,8 +127,7 @@ struct FolderContents: View {
             NavigationLink(value: sub) { FolderRowView(folder: sub, counts: model.counts(sub)) }.riffleRow()
         }
         ForEach(folder.videos) { item in
-            NavigationLink(value: item) { VideoRowView(item: item, progress: model.progress[item.id]) }
-                .watchedMenu(item.id)
+            VideoButton(item: item) { VideoRowView(item: item, progress: model.progress[item.id]) }
                 .riffleRow()
         }
     }
@@ -168,24 +169,59 @@ struct SectionHeader: View {
     }
 }
 
-/// Long press on a video: mark it watched or unwatched.
-private struct WatchedMenu: ViewModifier {
+/// A video in a list or shelf: tap plays it (resuming if it was started), long press
+/// offers its details and watch state. A file the server couldn't read opens its
+/// details instead, which say why.
+struct VideoButton<Label: View>: View {
     @Environment(AppModel.self) private var model
-    var id: String
+    @Environment(\.videoActions) private var actions
+    var item: Item
+    var whenFinished: PlaybackRequest.WhenFinished = .suggestNext
+    @ViewBuilder var label: Label
 
-    func body(content: Content) -> some View {
-        content.contextMenu {
-            if model.state(id) == .watched {
-                Button("Mark as unwatched", systemImage: "circle") { Task { await model.setWatched(id, false) } }
+    var body: some View {
+        Button {
+            if item.probeError != nil {
+                actions.showDetails(item)
             } else {
-                Button("Mark as watched", systemImage: "checkmark.circle") { Task { await model.setWatched(id, true) } }
+                actions.play(model.playback(item, whenFinished: whenFinished))
+            }
+        } label: {
+            label
+        }
+        .contextMenu {
+            Button("Details", systemImage: "info.circle") { actions.showDetails(item) }
+            if model.state(item.id) == .watched {
+                Button("Mark as unwatched", systemImage: "circle") {
+                    Task { await model.setWatched(item.id, false) }
+                }
+            } else {
+                Button("Mark as watched", systemImage: "checkmark.circle") {
+                    Task { await model.setWatched(item.id, true) }
+                }
             }
         }
     }
 }
 
+/// What a video can do in the navigation stack it's shown in.
+struct VideoActions {
+    var play: @MainActor (PlaybackRequest) -> Void = { _ in }
+    var showDetails: @MainActor (Item) -> Void = { _ in }
+}
+
+extension EnvironmentValues {
+    @Entry var videoActions = VideoActions()
+}
+
 extension View {
-    func watchedMenu(_ id: String) -> some View { modifier(WatchedMenu(id: id)) }
+    /// Apply to the `NavigationStack` itself so pushed screens get the actions too.
+    func videoActions(playing: Binding<PlaybackRequest?>, path: Binding<NavigationPath>) -> some View {
+        environment(\.videoActions, VideoActions(
+            play: { playing.wrappedValue = $0 },
+            showDetails: { path.wrappedValue.append($0) }
+        ))
+    }
 }
 
 extension View {

@@ -91,6 +91,29 @@ struct DecodingTests {
     }
 }
 
+struct NextVideoTests {
+    private func item(_ path: String, root: String = "TV") throws -> Item {
+        let name = path.split(separator: "/").last!
+        let json = #"{"id":"\#(root)/\#(path)","root":"\#(root)","path":"\#(path)","name":"\#(name)","size":1,"modTime":"2024-05-01T10:20:30Z","trickplay":"none"}"#
+        return try RiffleClient.decoder.decode(Item.self, from: Data(json.utf8))
+    }
+
+    @Test func followsTheFolderOrder() throws {
+        let e1 = try item("Show/E1.mkv"), e2 = try item("Show/E2.mkv"), e10 = try item("Show/E10.mkv")
+        let items = [e10, e2, e1]
+        #expect(Folder.next(after: e1, in: items)?.id == e2.id)
+        #expect(Folder.next(after: e2, in: items)?.id == e10.id)
+        #expect(Folder.next(after: e10, in: items) == nil)
+    }
+
+    @Test func staysInTheSameFolder() throws {
+        let last = try item("Show/E1.mkv")
+        let items = [last, try item("Show/Extras/E2.mkv"), try item("Other/E2.mkv"), try item("E2.mkv"),
+                     try item("Show/E2.mkv", root: "Movies")]
+        #expect(Folder.next(after: last, in: items) == nil)
+    }
+}
+
 struct ClientTests {
     @Test(arguments: [
         ("tower:8770", "http://tower:8770"),

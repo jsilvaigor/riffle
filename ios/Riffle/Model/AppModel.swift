@@ -40,6 +40,16 @@ final class AppModel {
 
     func item(_ id: String) -> Item? { itemsByID[id] }
 
+    /// The video after this one in its folder, in the order the folder lists them.
+    func next(after item: Item) -> Item? { Folder.next(after: item, in: library?.items ?? []) }
+
+    /// Plays from the saved position when it's worth resuming, else from the start.
+    func playback(_ item: Item, whenFinished: PlaybackRequest.WhenFinished = .suggestNext) -> PlaybackRequest {
+        let saved = progress[item.id]
+        return PlaybackRequest(item: item, start: saved?.isResumable == true ? saved!.position : 0,
+                               whenFinished: whenFinished)
+    }
+
     func state(_ id: String) -> WatchState { progress[id]?.state ?? .unwatched }
 
     func counts(_ folder: Folder) -> WatchCounts { folderCounts[folder.id] ?? WatchCounts() }

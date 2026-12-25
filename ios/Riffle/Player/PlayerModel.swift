@@ -93,12 +93,16 @@ final class PlayerModel {
     @ObservationIgnored private var exactSeekAfterRestart: Double?
     @ObservationIgnored private var lastReported: Double = -1
 
-    init(request: PlaybackRequest, model: AppModel) {
+    /// `previous` is the player this one takes over from (Play next): fit or fill and
+    /// the rotation lock last until the player closes, not until the video ends.
+    init(request: PlaybackRequest, model: AppModel, previous: PlayerModel? = nil) {
         self.request = request
         self.model = model
         self.position = request.start
         self.duration = request.item.duration ?? 0
         self.displayAspect = request.item.probe?.video?.displayAspect
+        self.fill = previous?.fill ?? false
+        self.rotationLocked = previous?.rotationLocked ?? false
     }
 
     var title: String { request.item.displayTitle }
@@ -118,6 +122,14 @@ final class PlayerModel {
     /// What the scrubber and readouts show: the finger while scrubbing, else playback.
     var displayedTime: Double { scrubTime ?? position }
 
+    /// Played to the end, and no finger on the scrubber that could still go back.
+    var isFinished: Bool { phase == .ended && scrubTime == nil }
+
+    /// The video to offer at the end; nil for the last one in its folder.
+    var next: Item? {
+        request.whenFinished == .suggestNext ? model.next(after: request.item) : nil
+    }
+
     // MARK: Lifecycle
 
     func start() {
@@ -136,6 +148,7 @@ final class PlayerModel {
                             message: "Riffle couldn't set up video playback on this device.")
             return
         }
+        if fill { player.setFill(true) }
         beginBufferWatch(firstOpen: true)
 
         tasks.append(Task { [weak self] in
@@ -171,16 +184,31 @@ final class PlayerModel {
 
     /// Called as the player closes: saves the position and releases mpv.
     func stop() async {
+        guard !closed else { return }
         closed = true
-        updateScreenAwake()
-        tasks.forEach { $0.cancel() }
-        hideTask?.cancel()
-        bufferTask?.cancel()
+        UIApplication.shared.isIdleTimerDisabled = false
+        cancelTasks()
         await reportProgress(force: true)
         player?.destroy()
         player = nil
         Orientation.exitPlayer()
         try? AVAudioSession.sharedInstance().setActive(false, options: .notifyOthersOnDeactivation)
+    }
+
+    /// Releases mpv for the next video, which keeps the screen, the audio session and
+    /// the orientation. The finished video's position was saved when it ended.
+    func handOver() {
+        closed = true
+        cancelTasks()
+        player?.destroy()
+        player = nil
+    }
+
+    private func cancelTasks() {
+        tasks.forEach { $0.cancel() }
+        hideTask?.cancel()
+        bufferTask?.cancel()
+        skipTask?.cancel()
     }
 
     func retry() {
@@ -198,7 +226,8 @@ final class PlayerModel {
     /// playing (buffering included); a paused, ended or failed player lets the phone
     /// lock as usual, and closing the player always hands auto-lock back.
     private func updateScreenAwake() {
-        let awake = !closed && !isPaused && (phase == .playing || phase == .opening)
+        guard !closed else { return }  // the next video's player may own the screen now
+        let awake = !isPaused && (phase == .playing || phase == .opening)
         if UIApplication.shared.isIdleTimerDisabled != awake {
             UIApplication.shared.isIdleTimerDisabled = awake
         }
@@ -234,6 +263,7 @@ final class PlayerModel {
         let target = min(max(position + step, 0), max(duration, 0))
         position = target
         player?.seek(to: target, mode: .exact)
+        if phase == .ended && !forward { phase = .playing }
         skipLabel = (skipTotal < 0 ? "\u{2212}" : "+") + "\(Int(abs(skipTotal))) s"
         skipTask?.cancel()
         skipTask = Task { [weak self] in
@@ -372,6 +402,7 @@ final class PlayerModel {
     // MARK: Events
 
     private func handle(_ event: MPVEvent) {
+        guard !closed else { return }
         switch event {
         case .timePos(let t):
             position = t
@@ -390,7 +421,8 @@ final class PlayerModel {
             if eof && phase == .playing {
                 phase = .ended
                 pokeChrome()
-                Task { await reportProgress(force: true) }
+                // When the player closes by itself, `stop` saves the position.
+                if request.whenFinished != .close { Task { await reportProgress(force: true) } }
             }
         case .videoSize(let w, let h):
             displayAspect = Double(w) / Double(h)
@@ -456,6 +488,7 @@ final class PlayerModel {
     private func decideOrientation() {
         guard !orientationDecided, let aspect = displayAspect else { return }
         orientationDecided = true
+        guard !rotationLocked else { return }  // carried over from the previous video
         let wantsLandscape = UserDefaults.standard.object(forKey: "player.landscapeForWide") as? Bool ?? true
         Orientation.enterPlayer(requestLandscape: wantsLandscape && aspect > 1.1)
     }

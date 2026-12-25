@@ -59,10 +59,11 @@ Scrubbing is the reason Riffle exists, and the preview is what makes it fast: it
 ## States
 
 - **Opening:** `stage`, the title visible, and a spinner only after 400 ms so fast opens don't flash.
-- **Buffering:** the spinner replaces Play. After 2 seconds on a first open, add "Waking up the disk…" under it: Unraid spins array disks down, and the detail screen's `warm` call usually hides this. After 15 seconds, swap the spinner for an alert Notice: "Still waiting for Riffle Server" with "Try again".
+- **Buffering:** the spinner replaces Play. After 2 seconds on a first open, add "Waking up the disk…" under it: Unraid spins array disks down, and only the detail screen's `warm` call can hide this. After 15 seconds, swap the spinner for an alert Notice: "Still waiting for Riffle Server" with "Try again".
 - **Error:** an alert Notice centred on `stage`, with what happened and what to do: "Couldn't play this video. The file uses a format Riffle can't decode." or "Can't reach Riffle Server. Check that it's running." Actions: "Try again" and "Close".
-- **Ended:** the last frame stays with chrome shown; the centre control becomes Replay.
-- **Resume:** the player starts where it was asked to (the detail screen offers "Resume from 1:04:37" and "Play from start"), so it never prompts.
+- **Ended:** the last frame stays with chrome shown; the centre control becomes Replay. Under it, a card on `surface-raised` offers the next video in the same folder, in the folder's order ("Play next" in `citron`, the title in `ink`, its thumbnail). It never starts by itself, and the last video of a folder has no card. The next video opens in the same player: fit or fill and Rotation lock carry over.
+- **Ended, opened from Continue watching:** the player closes and returns to the Library screen.
+- **Resume:** tapping a video resumes it, or starts it when there's no position worth resuming, without a prompt. The detail screen (long press, Details) offers "Resume from 1:04:37" and "Play from start".
 
 ## Picture in Picture and AirPlay
 

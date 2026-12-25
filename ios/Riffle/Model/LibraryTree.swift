@@ -34,7 +34,21 @@ struct Folder: Identifiable, Hashable, Sendable {
         let folders = children.keys
             .sorted { $0.localizedStandardCompare($1) == .orderedAscending }
             .map { build(id: id + "/" + $0, name: $0, items: children[$0]!, depth: depth + 1) }
-        videos.sort { $0.name.localizedStandardCompare($1.name) == .orderedAscending }
+        videos.sort(by: inOrder)
         return Folder(id: id, name: name, folders: folders, videos: videos, count: items.count)
+    }
+
+    private static func inOrder(_ a: Item, _ b: Item) -> Bool {
+        a.name.localizedStandardCompare(b.name) == .orderedAscending
+    }
+
+    /// The video listed after `item` in its own folder (subfolders don't count); nil for
+    /// the last one.
+    static func next(after item: Item, in items: [Item]) -> Item? {
+        items
+            .filter {
+                $0.root == item.root && $0.folderComponents == item.folderComponents && inOrder(item, $0)
+            }
+            .min(by: inOrder)
     }
 }

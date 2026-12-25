@@ -13,6 +13,7 @@ A 16:9 thumbnail with title and metadata, for grids and shelves such as "Continu
 
 ## Rules
 - Thumbnails are always 16:9 with `radius-md`; crop, never letterbox.
+- Tap and long press work as in [LibraryRow](LibraryRow.md). A video opened from Continue watching returns there when it ends.
 - Titles wrap to two lines, then truncate. Meta is one line.
 - Grid gap is `space-2` on iPhone and `space-4` on iPad.
 

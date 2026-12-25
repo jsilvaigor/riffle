@@ -13,9 +13,13 @@ struct PlayerView: View {
         ZStack {
             Riffle.Palette.stage.ignoresSafeArea()
             if let player {
-                PlayerScreen(player: player, close: close)
+                PlayerScreen(player: player, close: close, playNext: playNext)
+                    .id(ObjectIdentifier(player))  // each video gets its own Metal layer view
                     .onChange(of: player.chromeVisible, initial: true) { _, visible in
                         setOverlaysHidden(!visible)
+                    }
+                    .onChange(of: player.isFinished) { _, finished in
+                        if finished && player.request.whenFinished == .close { close() }
                     }
             }
         }
@@ -26,6 +30,15 @@ struct PlayerView: View {
             p.start()
         }
         .preferredColorScheme(.dark)
+    }
+
+    /// Swaps the finished video for the next one without leaving the player.
+    private func playNext(_ item: Item) {
+        guard let old = player, old.isFinished else { return }
+        let p = PlayerModel(request: app.playback(item), model: app, previous: old)
+        old.handOver()
+        player = p
+        p.start()
     }
 
     private func close() {
@@ -39,6 +52,7 @@ struct PlayerView: View {
 private struct PlayerScreen: View {
     @Bindable var player: PlayerModel
     var close: () -> Void
+    var playNext: (Item) -> Void
 
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @State private var dismissOffset: CGFloat = 0
@@ -51,7 +65,8 @@ private struct PlayerScreen: View {
                     .ignoresSafeArea()
                 GestureLayer(handlers: handlers(width: geo.size.width), dismissEnabled: player.scrubTime == nil)
                     .ignoresSafeArea()
-                PlayerControls(player: player, landscape: geo.size.width > geo.size.height, close: close)
+                PlayerControls(player: player, landscape: geo.size.width > geo.size.height, close: close,
+                               playNext: playNext)
             }
             .scaleEffect(reduceMotion ? 1 : 1 - min(dismissOffset / 1600, 0.3))
             .offset(y: reduceMotion ? 0 : dismissOffset)
@@ -111,6 +126,7 @@ private struct PlayerControls: View {
     var player: PlayerModel
     var landscape: Bool
     var close: () -> Void
+    var playNext: (Item) -> Void
 
     var body: some View {
         ZStack {
@@ -223,6 +239,10 @@ private struct PlayerControls: View {
                         TransportButton(kind: .forward) { player.skip(10) }
                     }
                     status
+                    if player.isFinished, let next = player.next {
+                        NextVideoCard(item: next) { playNext(next) }
+                            .padding(.horizontal, Riffle.Spacing.s4)
+                    }
                 }
                 .transition(.opacity)
             }
@@ -280,5 +300,36 @@ private struct PlayerControls: View {
             .padding(.vertical, Riffle.Spacing.s2)
             .background(Riffle.Palette.scrim, in: .capsule)
             .allowsHitTesting(false)
+    }
+}
+
+/// Offered when a video ends: the next one in the same folder. It never starts by itself.
+private struct NextVideoCard: View {
+    var item: Item
+    var play: () -> Void
+
+    var body: some View {
+        Button(action: play) {
+            HStack(spacing: Riffle.Spacing.s4) {
+                PosterImage(item: item, cornerRadius: Riffle.Radius.sm)
+                    .frame(width: 96)
+                VStack(alignment: .leading, spacing: Riffle.Spacing.s1) {
+                    Label("Play next", systemImage: "play.fill")
+                        .font(Riffle.Typography.headline)
+                        .foregroundStyle(Riffle.Palette.citron)
+                    Text(item.displayTitle)
+                        .font(Riffle.Typography.body)
+                        .foregroundStyle(Riffle.Palette.ink)
+                        .lineLimit(2)
+                        .multilineTextAlignment(.leading)
+                }
+                Spacer(minLength: 0)
+            }
+            .padding(Riffle.Spacing.s2)
+            .background(Riffle.Palette.surfaceRaised, in: .rect(cornerRadius: Riffle.Radius.md))
+            .contentShape(.rect)
+        }
+        .buttonStyle(DimOnPress())
+        .frame(maxWidth: 420)
     }
 }
