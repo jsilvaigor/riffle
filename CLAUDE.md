@@ -20,7 +20,7 @@ performance is the top priority.** Read `docs/architecture.md` for decisions and
 ## Git workflow
 
 The repository lives on the homelab Gitea (`origin` =
-`ssh://git@192.168.100.13:2222/igor/riffle.git`); open PRs there with `tea pr create`.
+`ssh://git@gitea.home.isilva.dev:2222/igor/riffle.git`); open PRs there with `tea pr create`.
 `github.com/jsilvaigor/riffle` is a read-only mirror kept by `.gitea/workflows/mirror.yml`:
 never push to it directly, the next mirror run overwrites it. CI (Gitea Actions):
 `server.yml` tests `server/` on PRs and on `main`; `server-release.yml` builds and deploys
