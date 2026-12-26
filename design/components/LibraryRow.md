@@ -14,7 +14,7 @@ A list row for browsing the library: folders, and video files with their format 
 - Folders first, then videos, each alphabetical.
 - Folder rows use `body` with a folder glyph and a trailing count and chevron; video rows use `headline` with a 96 pt-wide 16:9 thumbnail at `radius-sm`.
 - Watch state: a folder shows a `caption` line in `ink-muted` under its name: "14 watched · 2 in progress · 8 not watched", leaving out empty parts, or "All watched" / "Not watched". A watched video gets a `checkmark.circle.fill` in `ink-muted` before its metadata; one in progress gets the `citron` progress bar on its thumbnail; an unwatched one gets no marker.
-- Long press on a video offers "Mark as watched" or "Mark as unwatched".
+- Tapping a video plays it, resuming if it was started. Long press offers "Details", and "Mark as watched" or "Mark as unwatched".
 - Hairlines in `line` start after the leading image, iOS style; the last row has none.
 - A row with an error stays tappable: it opens details with the reason.
 

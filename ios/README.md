@@ -80,5 +80,7 @@ last library response is cached in Caches so the app opens instantly and offline
   position every 10 s and on close
 - [x] Watch states from Riffle Server: counts per folder, watched marks, Continue
   watching from the `partial` state, Mark as watched / unwatched
+- [x] Tap plays, long press opens Details; at the end, the next video in the folder is
+  suggested, or the player closes if it was opened from Continue watching
 - [x] Running on a device
 - Dropped: Picture in Picture, AirPlay remote mode, chapter haptics

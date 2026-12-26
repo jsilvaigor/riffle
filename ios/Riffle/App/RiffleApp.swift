@@ -71,5 +71,14 @@ struct MainTabs: View {
 struct PlaybackRequest: Identifiable, Hashable {
     var item: Item
     var start: Double
+    var whenFinished: WhenFinished = .suggestNext
     var id: String { item.id }
+
+    /// What the player does at the end of the video.
+    enum WhenFinished: Hashable {
+        /// Stay on the last frame and offer the next video in the folder.
+        case suggestNext
+        /// Close, back to the screen it was opened from (Continue watching).
+        case close
+    }
 }

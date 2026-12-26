@@ -5,6 +5,7 @@ struct SearchView: View {
     @Environment(AppModel.self) private var model
     @State private var query = ""
     @State private var playing: PlaybackRequest?
+    @State private var path = NavigationPath()
 
     private var results: [Item] {
         let q = query.trimmingCharacters(in: .whitespaces)
@@ -15,13 +16,12 @@ struct SearchView: View {
     }
 
     var body: some View {
-        NavigationStack {
+        NavigationStack(path: $path) {
             List {
                 ForEach(results) { item in
-                    NavigationLink(value: item) {
+                    VideoButton(item: item) {
                         VideoRowView(item: item, progress: model.progress[item.id])
                     }
-                    .watchedMenu(item.id)
                     .riffleRow()
                 }
             }
@@ -36,6 +36,7 @@ struct SearchView: View {
             .riffleScreen()
             .libraryDestinations(playing: $playing)
         }
+        .videoActions(playing: $playing, path: $path)
         .playerCover($playing)
     }
 }

@@ -40,6 +40,16 @@ final class AppModel {
 
     func item(_ id: String) -> Item? { itemsByID[id] }
 
+    /// The video after this one in its folder, in the order the folder lists them.
+    func next(after item: Item) -> Item? { Folder.next(after: item, in: library?.items ?? []) }
+
+    /// Plays from the saved position when it's worth resuming, else from the start.
+    func playback(_ item: Item, whenFinished: PlaybackRequest.WhenFinished = .suggestNext) -> PlaybackRequest {
+        let saved = progress[item.id]
+        return PlaybackRequest(item: item, start: saved?.isResumable == true ? saved!.position : 0,
+                               whenFinished: whenFinished)
+    }
+
     func state(_ id: String) -> WatchState { progress[id]?.state ?? .unwatched }
 
     func counts(_ folder: Folder) -> WatchCounts { folderCounts[folder.id] ?? WatchCounts() }
@@ -58,14 +68,13 @@ final class AppModel {
 
     /// Checks the address and token against the server, then saves them.
     func connect(address: String, token: String) async throws {
-        guard let url = RiffleClient.normalize(address) else { throw RiffleError.invalidAddress }
-        let candidate = RiffleClient(baseURL: url, token: token.trimmingCharacters(in: .whitespacesAndNewlines))
-        let health = try await candidate.health()
+        let (candidate, health) = try await Self.findServer(
+            address, token: token.trimmingCharacters(in: .whitespacesAndNewlines))
         // /api/health is open; the library proves the token works.
         guard case .fresh(let lib, let etag) = try await candidate.library(etag: nil) else {
             throw RiffleError.badResponse
         }
-        UserDefaults.standard.set(url.absoluteString, forKey: Self.addressKey)
+        UserDefaults.standard.set(candidate.baseURL.absoluteString, forKey: Self.addressKey)
         Keychain.write(Self.tokenAccount, candidate.token)
         client = candidate
         libraryETag = etag
@@ -74,6 +83,23 @@ final class AppModel {
         Self.saveCachedLibrary(lib)
         connection = .connected(name: Self.displayName(health), version: health.version)
         await refreshProgress()
+    }
+
+    /// The first URL for this address where Riffle Server answers. When none does, the
+    /// error is the first one's: the likeliest URL. The token isn't sent here.
+    private static func findServer(_ address: String, token: String) async throws -> (RiffleClient, HealthInfo) {
+        var firstError: Error?
+        for url in RiffleClient.candidates(address) {
+            let client = RiffleClient(baseURL: url, token: token)
+            do {
+                return (client, try await client.health())
+            } catch let error as CancellationError {
+                throw error
+            } catch {
+                firstError = firstError ?? error
+            }
+        }
+        throw firstError ?? RiffleError.invalidAddress
     }
 
     func disconnect() {

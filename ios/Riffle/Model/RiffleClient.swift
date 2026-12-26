@@ -34,18 +34,34 @@ struct RiffleClient: Sendable {
     let token: String
     var session: URLSession = .riffle
 
-    /// Accepts "tower:8770", "192.168.1.10", "http://tower:8770/" and friends.
-    /// No port means the server's default, 8770.
-    static func normalize(_ address: String) -> URL? {
+    /// The URLs to try, in order, for what was typed: "tower:8770", "192.168.1.10",
+    /// "https://riffle.example.dev/" and friends. Empty when it isn't an address.
+    ///
+    /// An IP or a plain name without a port means the server's default, 8770. A domain
+    /// name is more likely a reverse proxy, so HTTPS on its usual port goes first. It
+    /// can't be plain HTTP on 8770 only: iOS turns `http` into `https` for preloaded
+    /// HSTS domains (all of `.dev`) but keeps the port, where nothing speaks TLS.
+    static func candidates(_ address: String) -> [URL] {
         var s = address.trimmingCharacters(in: .whitespacesAndNewlines)
         while s.hasSuffix("/") { s.removeLast() }
-        guard !s.isEmpty else { return nil }
+        guard !s.isEmpty else { return [] }
         if !s.contains("://") { s = "http://" + s }
         guard var c = URLComponents(string: s), let host = c.host, !host.isEmpty,
-              c.scheme == "http" || c.scheme == "https" else { return nil }
-        if c.port == nil && c.scheme == "http" { c.port = 8770 }
+              c.scheme == "http" || c.scheme == "https" else { return [] }
         c.path = ""
-        return c.url
+        guard c.port == nil && c.scheme == "http" else { return [c.url].compactMap { $0 } }
+        var direct = c
+        direct.port = 8770
+        guard isDomain(host) else { return [direct.url].compactMap { $0 } }
+        c.scheme = "https"
+        return [c.url, direct.url].compactMap { $0 }
+    }
+
+    /// "riffle.example.dev", but not "tower", "tower.local" or an IP address.
+    private static func isDomain(_ host: String) -> Bool {
+        let labels = host.lowercased().split(separator: ".")
+        guard labels.count > 1, let last = labels.last, last != "local" else { return false }
+        return !host.contains(":") && !last.allSatisfy(\.isNumber)
     }
 
     // MARK: Endpoints
