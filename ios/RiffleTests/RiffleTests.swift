@@ -116,19 +116,24 @@ struct NextVideoTests {
 
 struct ClientTests {
     @Test(arguments: [
-        ("tower:8770", "http://tower:8770"),
-        ("tower", "http://tower:8770"),
-        ("192.168.1.10", "http://192.168.1.10:8770"),
-        ("http://tower:9000/", "http://tower:9000"),
-        ("  https://riffle.tail1234.ts.net  ", "https://riffle.tail1234.ts.net"),
+        ("tower:8770", ["http://tower:8770"]),
+        ("tower", ["http://tower:8770"]),
+        ("tower.local", ["http://tower.local:8770"]),
+        ("192.168.1.10", ["http://192.168.1.10:8770"]),
+        ("http://tower:9000/", ["http://tower:9000"]),
+        ("  https://riffle.tail1234.ts.net  ", ["https://riffle.tail1234.ts.net"]),
+        // A domain without a port: a reverse proxy first, then the server itself.
+        ("riffle.example.dev", ["https://riffle.example.dev", "http://riffle.example.dev:8770"]),
+        ("http://riffle.example.dev/", ["https://riffle.example.dev", "http://riffle.example.dev:8770"]),
+        ("riffle.example.dev:9000", ["http://riffle.example.dev:9000"]),
     ])
-    func normalize(input: String, expected: String) {
-        #expect(RiffleClient.normalize(input)?.absoluteString == expected)
+    func candidates(input: String, expected: [String]) {
+        #expect(RiffleClient.candidates(input).map(\.absoluteString) == expected)
     }
 
     @Test func rejectsGarbage() {
-        #expect(RiffleClient.normalize("") == nil)
-        #expect(RiffleClient.normalize("ftp://tower") == nil)
+        #expect(RiffleClient.candidates("").isEmpty)
+        #expect(RiffleClient.candidates("ftp://tower").isEmpty)
     }
 }
 
